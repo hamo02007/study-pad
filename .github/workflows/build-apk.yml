@@ -26,8 +26,10 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept Android licenses (SDK is preinstalled on runner)
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
       - name: Install packages
         run: npm install
@@ -69,7 +71,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: مذاكرتي v1.0.${{ github.run_number }}
+          name: StudyPad v1.0.${{ github.run_number }}
           body: نسخة جديدة من تطبيق مذاكرتي — نزّل ملف الـ APK من تحت وثبّته.
           files: out/*.apk
           make_latest: true
