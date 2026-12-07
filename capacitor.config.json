@@ -1,0 +1,9 @@
+{
+  "appId": "com.m7mdov.studypad",
+  "appName": "مذاكرتي",
+  "webDir": "www",
+  "backgroundColor": "#000000",
+  "android": {
+    "allowMixedContent": false
+  }
+}
