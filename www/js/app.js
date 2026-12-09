@@ -130,6 +130,7 @@ function modal({ title = '', text = '', html = '', input = null, buttons = [{ la
     </div>`;
     const close = v => {
       back.remove(); modalStack = modalStack.filter(m => m !== entry);
+      if (typeof scheduleZones === 'function') scheduleZones();
       resolve({ btn: v, root: back, value: input ? back.querySelector('#mInput').value.trim() : null });
     };
     const entry = { close: () => close(null) };
@@ -137,6 +138,7 @@ function modal({ title = '', text = '', html = '', input = null, buttons = [{ la
     back.querySelectorAll('.btns .btn').forEach(b => b.onclick = () => close(buttons[+b.dataset.i].value));
     $('#modalRoot').appendChild(back);
     modalStack.push(entry);
+    if (typeof scheduleZones === 'function') scheduleZones();
     if (onMount) onMount(back);
     const inp = back.querySelector('#mInput');
     if (inp) {
@@ -169,6 +171,7 @@ async function applyFullscreen() {
     const IM = plugin('Immersive'), SB = plugin('StatusBar');
     try { if (IM) await (ST.fullscreen ? IM.enter() : IM.exit()); } catch (e) { console.warn('Immersive', e); }
     try { if (SB) await (ST.fullscreen ? SB.hide() : SB.show()); } catch (e) {}
+    setTimeout(scheduleZones, 400);
     if (!ST.fullscreen) applyTheme();
   } else {
     try {
@@ -500,6 +503,7 @@ async function closeEditor(silent) {
   if (ED.pdf) { ED.pdf.destroy(); ED.pdf = null; }
   bitmapCache.forEach(b => b.close && b.close()); bitmapCache.clear();
   edEl.classList.remove('active'); $('#lib').classList.add('active');
+  scheduleZones();
   loadLibrary();
 }
 
@@ -654,12 +658,33 @@ function setFrEdges(L, T, R, B) {
   layoutFocusRect();
 }
 function layoutFocusRect() {
+  scheduleZones();
   frEl.classList.toggle('hidden', !ST.focus);
   edEl.classList.toggle('focus-on', ST.focus);
   $('#focusBtn').classList.toggle('on', ST.focus);
   if (!ST.focus || !ED.vw) return;
   const r = frPx();
   Object.assign(frEl.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+  scheduleZones();
+}
+/* ---- إرسال المناطق لفلتر راحة الإيد في أندرويد ---- */
+let zonesRAF = 0, nativeFilter = false;
+function scheduleZones() { if (!zonesRAF) zonesRAF = raf(sendZones); }
+function sendZones() {
+  zonesRAF = 0;
+  const IM = plugin('Immersive'); if (!IM || !IM.setZones) return;
+  const dpr = window.devicePixelRatio || 1;
+  const R = (r, pad = 0) => [(r.left - pad) * dpr, (r.top - pad) * dpr, (r.right + pad) * dpr, (r.bottom + pad) * dpr];
+  const vis = el => el && !el.classList.contains('hidden') && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0;
+  const active = !!(ED.open && ST.focus && !modalStack.length);
+  const allow = [];
+  if (active) {
+    [fab, panel, $('#moreMenu'), $('#showUiBtn'), $('.ed-status')].forEach(el => { if (vis(el)) allow.push(R(el.getBoundingClientRect(), 6)); });
+  }
+  const args = active
+    ? { active, vp: R(vp.getBoundingClientRect()), focus: R(frEl.getBoundingClientRect(), 46), allow }
+    : { active: false, vp: [0, 0, 0, 0], focus: [0, 0, 0, 0], allow: [] };
+  IM.setZones(args).then(r => { nativeFilter = !!(r && r.active); diagUpdate(); }).catch(e => { nativeFilter = false; console.warn('zones', e); });
 }
 function inFocus(cx, cy) {
   if (!ST.focus) return true;
@@ -706,6 +731,46 @@ $('#focusBtn').onclick = toggleFocus;
   frEl.addEventListener('pointerup', up);
   frEl.addEventListener('pointercancel', up);
 })();
+
+/* ==========================================================
+   تشخيص اللمس — بيعرض كل لمسة بيشوفها التطبيق
+   ========================================================== */
+let diagOn = false, diagEl = null;
+const diagPts = new Map();
+const diagLog = [];
+function diagUpdate() {
+  if (!diagOn || !diagEl) return;
+  const rows = [...diagPts.values()].map(p => `#${p.id} ${p.type} ${p.inside ? 'جوه' : 'بره'} عرض=${p.w} ${p.state}`);
+  diagEl.innerHTML = `<b>تشخيص اللمس</b> — فلتر أندرويد: ${isNative ? (nativeFilter ? '✅ شغال' : (ST.focus ? '⚠️ مش شغال' : 'مقفول')) : 'مش تطبيق'}<br>`
+    + `لمسات شغالة: ${diagPts.size}<br>${rows.join('<br>')}<hr>${diagLog.slice(-6).join('<br>')}`;
+}
+function diagEvt(e, state) {
+  if (!diagOn) return;
+  if (state === 'up' || state === 'cancel') {
+    diagPts.delete(e.pointerId);
+    diagLog.push(`${state === 'cancel' ? '❌ اتلغت' : 'اترفعت'} #${e.pointerId}`);
+  } else {
+    const old = diagPts.get(e.pointerId);
+    diagPts.set(e.pointerId, { id: e.pointerId, type: e.pointerType, inside: inFocus(e.clientX, e.clientY), w: Math.round(e.width || 0), state: state === 'down' ? 'نزلت' : (old ? old.state : 'بتتحرك') });
+    if (state === 'down') diagLog.push(`نزلت #${e.pointerId} ${inFocus(e.clientX, e.clientY) ? 'جوه' : 'بره'} (mode=${mode})`);
+  }
+  if (diagLog.length > 30) diagLog.splice(0, diagLog.length - 30);
+  diagUpdate();
+}
+document.addEventListener('pointerdown', e => diagEvt(e, 'down'), true);
+document.addEventListener('pointerup', e => diagEvt(e, 'up'), true);
+document.addEventListener('pointercancel', e => diagEvt(e, 'cancel'), true);
+function toggleDiag() {
+  diagOn = !diagOn;
+  if (diagOn && !diagEl) {
+    diagEl = document.createElement('div');
+    diagEl.style.cssText = 'position:fixed;top:70px;left:8px;z-index:40;max-width:300px;background:rgba(0,0,0,.8);color:#0f0;font:12px/1.5 monospace;padding:8px 10px;border-radius:10px;pointer-events:none;direction:rtl';
+    document.body.appendChild(diagEl);
+  }
+  if (diagEl) diagEl.style.display = diagOn ? '' : 'none';
+  diagPts.clear(); diagLog.length = 0; diagUpdate();
+  toast(diagOn ? '🔍 تشخيص اللمس شغال' : 'تشخيص اللمس اتقفل');
+}
 
 /* ==========================================================
    الإدخال
@@ -1063,7 +1128,7 @@ function onViewportResize() {
   const mid = (ED.vh / 2 - ED.ty) / ED.k;
   measure(); layout();
   ED.ty = ED.vh / 2 - mid * ED.k; clampView(); applyTransform();
-  layoutFocusRect(); placeFab();
+  layoutFocusRect(); placeFab(); scheduleZones();
   clearTimeout(rerenderT); rerenderT = setTimeout(updateVisible, 150);
 }
 if (window.ResizeObserver) new ResizeObserver(onViewportResize).observe(vp);
@@ -1130,6 +1195,7 @@ function placeFab() {
   const p = fabPos();
   fab.style.left = p.x + 'px'; fab.style.top = p.y + 'px';
   if (!panel.classList.contains('hidden')) placePanel();
+  scheduleZones();
 }
 function updateFabIcon() {
   $('#fabIcon').innerHTML = IC[ST.tool] || IC.pen;
@@ -1157,7 +1223,7 @@ function updateFabIcon() {
   const up = e => {
     if (!d || d.id !== e.pointerId) return;
     fab.classList.remove('dragging');
-    if (d.moved) { const r = fab.getBoundingClientRect(); ST.fab = { fx: r.left / innerWidth, fy: r.top / innerHeight }; saveSettings(); }
+    if (d.moved) { const r = fab.getBoundingClientRect(); ST.fab = { fx: r.left / innerWidth, fy: r.top / innerHeight }; saveSettings(); scheduleZones(); }
     else if (e.type === 'pointerup') togglePanel();
     d = null;
   };
@@ -1179,6 +1245,7 @@ function placePanel() {
   if (y + ph > H - 6) y = Math.max(6, H - ph - 6);
   const x = clamp(f.left + f.width / 2 - pw / 2, 6, W - pw - 6);
   panel.style.left = x + 'px'; panel.style.top = y + 'px';
+  scheduleZones();
 }
 function setTool(t) {
   ST.tool = t; saveSettings();
@@ -1233,7 +1300,7 @@ $('#colorInput').addEventListener('input', e => {
   if (ST.tool !== 'pen' && ST.tool !== 'hl') return;
   ST[ST.tool].c = e.target.value; saveSettings(); syncPanel(); updateFabIcon();
 });
-function closePopovers() { panel.classList.add('hidden'); fab.classList.remove('open'); $('#moreMenu').classList.add('hidden'); }
+function closePopovers() { panel.classList.add('hidden'); fab.classList.remove('open'); $('#moreMenu').classList.add('hidden'); scheduleZones(); }
 document.addEventListener('pointerdown', e => {
   if (e.target.closest('.popover, #fab, #moreBtn, .modal-back')) return;
   if (ST.focus && ED.open && vp.contains(e.target) && !inFocus(e.clientX, e.clientY)) return;   // راحة الإيد متقفلش اللوحة
@@ -1241,7 +1308,7 @@ document.addEventListener('pointerdown', e => {
 }, true);
 
 /* ---------- إخفاء الواجهة ---------- */
-function applyEditorUi() { edEl.classList.toggle('ui-hidden', ST.uiHidden); applyLock(); layoutFocusRect(); updateFabIcon(); }
+function applyEditorUi() { edEl.classList.toggle('ui-hidden', ST.uiHidden); applyLock(); layoutFocusRect(); updateFabIcon(); setTimeout(scheduleZones, 50); }
 $('#hideUiBtn').onclick = () => { ST.uiHidden = true; saveSettings(); closePopovers(); applyEditorUi(); toast('الواجهة اتخفت — دوس على زر العين اللي فوق عشان ترجعها'); };
 $('#showUiBtn').onclick = () => { ST.uiHidden = false; saveSettings(); applyEditorUi(); };
 
@@ -1258,6 +1325,7 @@ $('#moreBtn').onclick = e => {
   $$('#bgChoices button').forEach(b => b.classList.toggle('sel', isBlank && b.dataset.bg === (p.bg || 'plain')));
   $$('#paperChoices button').forEach(b => b.classList.toggle('sel', b.dataset.paper === ED.doc.paper));
   m.classList.remove('hidden');
+  scheduleZones();
 };
 $('#bgChoices').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -1276,6 +1344,7 @@ $('#paperChoices').onclick = e => {
 };
 $('#mGoto').onclick = () => { closePopovers(); askGoto(); };
 $('#mTheme').onclick = () => { closePopovers(); toggleTheme(); };
+$('#mDiag').onclick = () => { closePopovers(); toggleDiag(); };
 $('#mExport').onclick = () => { closePopovers(); exportPdf(); };
 $('#mClear').onclick = async () => {
   closePopovers();
@@ -1434,7 +1503,7 @@ if (AppP) {
   try {
     AppP.addListener('backButton', handleBack);
     AppP.addListener('pause', () => saveNow(true));
-    AppP.addListener('resume', () => { if (ST.fullscreen) applyFullscreen(); });
+    AppP.addListener('resume', () => { if (ST.fullscreen) applyFullscreen(); scheduleZones(); });
   } catch (e) {}
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(true); });
