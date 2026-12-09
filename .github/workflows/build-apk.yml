@@ -37,9 +37,12 @@ jobs:
       - name: Create Android project
         run: npx cap add android
 
-      - name: Apply icon, splash and version
+      - name: Apply icon, splash, native code and version
         run: |
           cp -r resources/android/res/* android/app/src/main/res/
+          JAVA_DIR=android/app/src/main/java/com/m7mdov/studypad
+          mkdir -p $JAVA_DIR
+          cp native/android/*.java $JAVA_DIR/
           sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/" android/app/build.gradle
           sed -i "s/versionName \"1.0\"/versionName \"1.0.${{ github.run_number }}\"/" android/app/build.gradle
 
