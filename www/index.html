@@ -14,15 +14,13 @@
 <section id="lib" class="screen active">
   <header class="lib-head">
     <div class="brand">
-      <div class="logo">
-        <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-      </div>
-      <div>
-        <h1>مذاكرتي</h1>
-        <p>اكتب وذاكر على ملفاتك بالقلم</p>
-      </div>
+      <div class="logo"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></div>
+      <div><h1>مذاكرتي</h1><p>اكتب وذاكر على ملفاتك بالقلم</p></div>
     </div>
-    <button class="icon-btn" id="themeBtn" title="الوضع الليلي/النهاري"></button>
+    <div class="head-btns">
+      <button class="icon-btn fs-btn" title="ملء الشاشة"></button>
+      <button class="icon-btn" id="themeBtn" title="الوضع الليلي/النهاري"></button>
+    </div>
   </header>
 
   <div class="lib-actions">
@@ -51,31 +49,27 @@
 <!-- ============ المحرر ============ -->
 <section id="ed" class="screen">
   <header class="ed-top">
-    <button class="icon-btn" id="backBtn" title="رجوع">
-      <svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
-    </button>
+    <button class="icon-btn" id="backBtn" title="رجوع"><svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></button>
     <button class="ed-title" id="edTitle">بدون عنوان</button>
     <div class="spacer"></div>
-    <button class="icon-btn" id="undoBtn" title="تراجع">
-      <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
-    </button>
-    <button class="icon-btn" id="redoBtn" title="إعادة">
-      <svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
-    </button>
-    <button class="icon-btn" id="addPageBtn" title="إضافة صفحة">
-      <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 12v6M9 15h6"/></svg>
-    </button>
-    <button class="icon-btn" id="exportBtn" title="تصدير PDF">
-      <svg viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></svg>
-    </button>
-    <button class="icon-btn" id="moreBtn" title="المزيد">
-      <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="19" r="1.2"/></svg>
-    </button>
+    <button class="icon-btn" id="undoBtn" title="تراجع"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+    <button class="icon-btn" id="redoBtn" title="إعادة"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+    <span class="top-sep"></span>
+    <button class="icon-btn" id="focusBtn" title="وضع منطقة الكتابة"><svg viewBox="0 0 24 24"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M8 14.5 13.5 9l1.5 1.5L9.5 16H8z"/></svg></button>
+    <button class="icon-btn" id="lockBtn" title="قفل حجم الصفحة"></button>
+    <button class="icon-btn fs-btn" title="ملء الشاشة"></button>
+    <button class="icon-btn" id="hideUiBtn" title="إخفاء الواجهة"><svg viewBox="0 0 24 24"><path d="M9.9 4.2A10 10 0 0 1 12 4c7 0 10 8 10 8a17 17 0 0 1-2.2 3.3M6.6 6.6A16 16 0 0 0 2 12s3 8 10 8a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m2 2 20 20"/></svg></button>
+    <button class="icon-btn" id="moreBtn" title="المزيد"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="19" r="1.2"/></svg></button>
   </header>
 
   <div id="viewport">
     <div id="world"></div>
     <canvas id="overlay"></canvas>
+    <div id="focusRect" class="hidden">
+      <button class="fr-handle" id="frHandle" title="اسحب لتحريك المنطقة">
+        <svg viewBox="0 0 24 24"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg>
+      </button>
+    </div>
   </div>
 
   <div class="ed-status">
@@ -83,33 +77,19 @@
     <button class="pill" id="zoomInd">100%</button>
   </div>
 
-  <!-- شريط الأدوات -->
-  <div class="toolbar" id="toolbar">
-    <button class="tool" data-tool="pen" title="قلم">
-      <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-    </button>
-    <button class="tool" data-tool="hl" title="هايلايتر">
-      <svg viewBox="0 0 24 24"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
-    </button>
-    <button class="tool" data-tool="er" title="أستيكة">
-      <svg viewBox="0 0 24 24"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
-    </button>
-    <button class="tool" data-tool="hand" title="تحريك">
-      <svg viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-6-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
-    </button>
-    <span class="sep"></span>
-    <div class="swatches" id="swatches"></div>
-    <span class="sep"></span>
-    <button class="tool" id="fingerBtn" title="الرسم بالإصبع">
-      <svg viewBox="0 0 24 24"><path d="M9 11V5a2 2 0 0 1 4 0v6"/><path d="M13 9.5a2 2 0 0 1 4 0V11"/><path d="M17 10.5a2 2 0 0 1 4 0V15a7 7 0 0 1-7 7h-1.5a6 6 0 0 1-4.6-2.2L4.3 16.6a1.9 1.9 0 0 1 2.9-2.4L9 16"/></svg>
-    </button>
-  </div>
+  <!-- زر الأدوات العائم -->
+  <button id="fab" title="الأدوات"><span id="fabIcon"></span><i id="fabDot"></i></button>
 
-  <!-- لوحة إعدادات الأداة -->
-  <div class="popover hidden" id="toolPop">
-    <div class="pop-title" id="popTitle">القلم</div>
+  <!-- لوحة الأدوات -->
+  <div class="popover hidden" id="toolPanel">
+    <div class="tools-row">
+      <button class="tool" data-tool="pen" title="قلم"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><small>قلم</small></button>
+      <button class="tool" data-tool="hl" title="هايلايتر"><svg viewBox="0 0 24 24"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg><small>هايلايت</small></button>
+      <button class="tool" data-tool="er" title="أستيكة"><svg viewBox="0 0 24 24"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg><small>أستيكة</small></button>
+      <button class="tool" data-tool="hand" title="تحريك"><svg viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-6-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg><small>تحريك</small></button>
+    </div>
     <div class="pop-colors" id="popColors"></div>
-    <div class="pop-row">
+    <div class="pop-row" id="sizeRow">
       <span>الحجم</span>
       <input type="range" id="sizeRange" min="1" max="20" step="0.2">
       <span class="size-preview"><i id="sizeDot"></i></span>
@@ -118,10 +98,18 @@
       <span>حساسية ضغط القلم</span>
       <input type="checkbox" id="pressureChk"><b class="switch"></b>
     </label>
+    <label class="pop-row switch-row" id="fingerRow">
+      <span>الكتابة بالإصبع</span>
+      <input type="checkbox" id="fingerChk"><b class="switch"></b>
+    </label>
   </div>
 
   <!-- قائمة المزيد -->
   <div class="popover menu hidden" id="moreMenu">
+    <div class="menu-list top">
+      <button id="mAddPage">➕ إضافة صفحة بعد الحالية</button>
+      <button id="mExport">📤 تصدير PDF</button>
+    </div>
     <div class="pop-title">خلفية الصفحة الحالية</div>
     <div class="bg-choices" id="bgChoices">
       <button data-bg="plain"><i class="pv plain"></i>سادة</button>
@@ -143,14 +131,15 @@
       <button id="mTheme">🌓 تبديل الوضع الليلي/النهاري</button>
     </div>
   </div>
+
+  <!-- زر إظهار الواجهة -->
+  <button id="showUiBtn" title="إظهار الواجهة"><svg viewBox="0 0 24 24"><path d="M2 12s3-8 10-8 10 8 10 8-3 8-10 8-10-8-10-8Z"/><circle cx="12" cy="12" r="3"/></svg></button>
 </section>
 
-<!-- مدخلات الملفات -->
 <input type="file" id="fileInput" accept="application/pdf,image/*" multiple hidden>
 <input type="file" id="imgInput" accept="image/*" multiple hidden>
 <input type="color" id="colorInput" hidden>
 
-<!-- نوافذ -->
 <div id="modalRoot"></div>
 <div id="loading" class="loading hidden"><div class="spinner"></div><p id="loadingText">جارِ التحميل...</p></div>
 <div id="toast" class="toast"></div>
