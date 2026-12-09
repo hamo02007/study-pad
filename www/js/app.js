@@ -1,8 +1,8 @@
 /* ==========================================================
-   مذاكرتي — الإصدار 3
-   إصلاح منطقة الكتابة للقلم السعوي (اللمس العادي):
-   - اللمس جوه المستطيل بيكتب، وبره بيتجاهل تماماً
-   - تغيير حجم المستطيل من المقابض اللي على أطرافه بس
+   مذاكرتي — الإصدار 4
+   منطقة الكتابة مع راحة الإيد على الشاشة:
+   - أي لمس بره المستطيل (راحة الإيد) بيتجاهل تماماً ومبيأثرش على اللي جوه
+   - جوه المستطيل: صباع واحد/قلم = كتابة، صباعين = تحريك الصفحة
    ========================================================== */
 import * as pdfjsLib from '../lib/pdf.min.js';
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('../lib/pdf.worker.min.js', import.meta.url).href;
@@ -87,7 +87,7 @@ const PAPER = {
   dark:  { bg: '#1c1c1f', line: 'rgba(255,255,255,.13)', dot: 'rgba(255,255,255,.30)' },
 };
 const A4 = 1414;
-const PALM = 70;   // أي لمسة أعرض من كده (بكسل) غالباً كف الإيد
+const PALM = 70;   // لمسة أعرض من كده (بكسل) = كف الإيد
 
 const IC = {
   sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
@@ -670,22 +670,21 @@ function toggleFocus() {
   ST.focus = !ST.focus; saveSettings();
   if (ST.focus) {
     if (ST.tool === 'hand') setTool('pen');
-    toast('✍️ اكتب جوه المستطيل — أي لمس بره بيتجاهل. غيّر حجمه من الأطراف', 3500);
+    toast('✍️ اكتب جوه المستطيل وحط إيدك بره براحتك — صباعين جوه = تحريك', 3500);
   } else toast('اتقفل وضع منطقة الكتابة');
   layoutFocusRect(); syncPanel();
 }
 $('#focusBtn').onclick = toggleFocus;
 
-/* سحب المقابض: الأركان والأضلاع بتغيّر الحجم، والزر الدهبي بيحرّك */
 (() => {
   let d = null;
   frEl.addEventListener('pointerdown', e => {
     const h = e.target.closest('.fh'); if (!h) return;
     e.stopPropagation(); e.preventDefault();
-    if (d) return;                                   // مقبض واحد في المرة
+    if (d) return;
     try { h.setPointerCapture(e.pointerId); } catch (x) {}
     const r = frPx();
-    d = { id: e.pointerId, h: h.dataset.h, el: h, sx: e.clientX, sy: e.clientY, L: r.x, T: r.y, R: r.x + r.w, B: r.y + r.h };
+    d = { id: e.pointerId, h: h.dataset.h, sx: e.clientX, sy: e.clientY, L: r.x, T: r.y, R: r.x + r.w, B: r.y + r.h };
   });
   frEl.addEventListener('pointermove', e => {
     if (!d || d.id !== e.pointerId) return;
@@ -711,32 +710,79 @@ $('#focusBtn').onclick = toggleFocus;
 /* ==========================================================
    الإدخال
    ========================================================== */
-const ptrs = new Map();
-let mode = null;           // draw | erase | pan | pinch | none | null
+const ptrs = new Map();          // اللمسات اللي على مساحة الصفحة
+let mode = null;                 // draw | erase | pan | pinch | none | null
 let lastPenT = -1e9;
 let pan = null, pinch = null, momentum = 0;
 function stopMomentum() { if (momentum) { cancelAnimationFrame(momentum); momentum = 0; } }
 const touchList = () => [...ptrs.values()].filter(p => p.type === 'touch' && !p.ignored);
+const insideList = () => [...ptrs.values()].filter(p => p.inside && !p.ignored);
 const isPalm = e => (e.width || 0) > PALM || (e.height || 0) > PALM;
+
+/* ---- حارس راحة الإيد على مستوى الشاشة كلها ----
+   في وضع منطقة الكتابة: لو راحة الإيد نزلت على أي زرار أو حتة بره المستطيل
+   (الشريط اللي فوق، الأزرار، المقابض...) بتتمنع بالكامل ومبتدوسش على أي حاجة. */
+const downAll = new Set(), blocked = new Set();
+let blockClickUntil = 0;
+const ALLOW_WHILE_BUSY = '#fab, #toolPanel, #showUiBtn, .fh';
+document.addEventListener('pointerdown', e => {
+  const busy = [...downAll].some(id => !blocked.has(id));
+  downAll.add(e.pointerId);
+  if (!ED.open || !ST.focus || e.pointerType === 'mouse') return;
+  const t = e.target;
+  if (t.closest('.modal-back')) return;
+  if (vp.contains(t) && !t.closest('.fh')) return;            // مساحة الصفحة ليها منطقها الخاص
+  const writing = mode === 'draw' || mode === 'erase' || mode === 'pinch' || mode === 'pan';
+  const allowed = t.closest(ALLOW_WHILE_BUSY);
+  if (isPalm(e) || writing || (busy && !allowed)) {
+    blocked.add(e.pointerId);
+    e.preventDefault(); e.stopImmediatePropagation();
+  }
+}, true);
+const releaseGuard = e => {
+  downAll.delete(e.pointerId);
+  if (blocked.delete(e.pointerId)) { blockClickUntil = now() + 450; e.stopImmediatePropagation(); }
+};
+document.addEventListener('pointerup', releaseGuard, true);
+document.addEventListener('pointercancel', releaseGuard, true);
+document.addEventListener('pointermove', e => { if (blocked.has(e.pointerId)) e.stopImmediatePropagation(); }, true);
+document.addEventListener('click', e => {
+  if (now() < blockClickUntil && !e.target.closest('.modal-back')) { e.preventDefault(); e.stopImmediatePropagation(); blockClickUntil = 0; }
+}, true);
+// منع أي تمرير/تكبير من المتصفح نفسه وإحنا جوه المحرر
+document.addEventListener('touchmove', e => {
+  if (ED.open && !e.target.closest('#moreMenu, .modal-back')) e.preventDefault();
+}, { passive: false });
 
 vp.addEventListener('pointerdown', e => {
   if (!ED.open) return;
-  closePopovers();
   const type = e.pointerType || 'mouse';
   const rec = { id: e.pointerId, type, x: e.clientX, y: e.clientY };
   ptrs.set(e.pointerId, rec);
 
-  /* ===== وضع منطقة الكتابة: أي لمس (قلم سعوي/إصبع/قلم رقمي/ماوس) ===== */
+  /* ===== وضع منطقة الكتابة ===== */
   if (ST.focus) {
-    // بره المستطيل، أو كف إيد، أو فيه لمسة تانية شغالة → تجاهل
-    if (!inFocus(e.clientX, e.clientY) || isPalm(e) || mode) { rec.ignored = true; return; }
-    if (type === 'mouse' && e.button !== 0) { rec.ignored = true; return; }
+    if (!inFocus(e.clientX, e.clientY) || isPalm(e) || (type === 'mouse' && e.button !== 0)) {
+      rec.ignored = true; return;                                  // بره المستطيل = راحة إيد → تجاهل
+    }
+    closePopovers();
+    rec.inside = true;
     stopMomentum();
     try { vp.setPointerCapture(e.pointerId); } catch (x) {}
+    const ins = insideList();
+    if (ins.length === 2 && mode !== 'pinch') {
+      // صباع تاني جوه المستطيل → تحريك بصباعين
+      if (mode === 'draw' && ED.draw) { if (now() - ED.draw.t0 < 350) cancelDraw(); else endDraw(); }
+      else if (mode === 'erase') endErase();
+      else if (mode === 'pan') { pan = null; mode = null; }
+      return startPinch(ins[0], ins[1]);
+    }
+    if (mode) { rec.ignored = true; return; }
     if (ST.tool === 'hand') return startPan(e);
     return startDrawOrErase(e, ST.tool, type === 'touch');
   }
 
+  closePopovers();
   stopMomentum();
   try { vp.setPointerCapture(e.pointerId); } catch (x) {}
 
@@ -789,7 +835,7 @@ function onUp(e) {
   const p = ptrs.get(e.pointerId);
   ptrs.delete(e.pointerId);
   if (e.pointerType === 'pen') lastPenT = now();
-  if (!p || p.ignored) { if (!ptrs.size && mode === 'none') mode = null; return; }
+  if (!p || p.ignored) { if (mode === 'none' && ![...ptrs.values()].some(q => !q.ignored)) mode = null; return; }
   if (mode === 'draw' && ED.draw && ED.draw.pid === e.pointerId) {
     if (e.type === 'pointercancel' && ED.draw.touch && !ST.focus) cancelDraw(); else endDraw();
   } else if (mode === 'erase' && ED.eraser && ED.eraser.pid === e.pointerId) endErase();
@@ -809,7 +855,7 @@ function startDrawOrErase(e, tool, touch = false) {
     moveErase(e); return;
   }
   const t = tool === 'hl' ? 'hl' : 'pen';
-  ED.draw = { pid: e.pointerId, touch, t, v: (e.pointerType === 'pen' && ST.pressure && t === 'pen') ? 1 : 0 };
+  ED.draw = { pid: e.pointerId, touch, t, t0: now(), v: (e.pointerType === 'pen' && ST.pressure && t === 'pen') ? 1 : 0 };
   ED.live = null;
   mode = 'draw';
   feedPoint(e.clientX, e.clientY, e.pressure);
@@ -825,7 +871,7 @@ function feedPoint(cx, cy, pr) {
   if (!inFocus(cx, cy)) { if (ED.live) commitLive(); return; }
   if (!ED.live && !beginLive(cx, cy)) return;
   const L = ED.live, u = toPage(cx, cy, L.i), p = L.st.p, n = p.length;
-  if (u.y < -2 || u.y > ED.pages[L.i].h + 2) { commitLive(); return feedPoint(cx, cy, pr); }   // عدّى لصفحة تانية
+  if (u.y < -2 || u.y > ED.pages[L.i].h + 2) { commitLive(); return feedPoint(cx, cy, pr); }
   if (n) { const dx = u.x - p[n - 3], dy = u.y - p[n - 2]; if (dx * dx + dy * dy < Math.pow(0.35 / ED.z, 2)) return; }
   p.push(u.x, u.y, pr > 0 && ED.draw.v ? pr : 0.5);
 }
@@ -955,10 +1001,18 @@ let rerenderT;
 function endPinch() {
   const P = pinch; pinch = null; mode = null;
   if (!P) return;
-  if (now() - P.t < 280 && P.moved < 14) { ED.tx = P.tx0; ED.ty = P.ty0; applyTransform(); doUndo(); return; }
+  if (now() - P.t < 280 && P.moved < 14) { ED.tx = P.tx0; ED.ty = P.ty0; applyTransform(); doUndo(); afterPinch(); return; }
   ED.z = P.z0 * P.f; ED.tx = P.ntx; ED.ty = P.nty;
   layout(); clampView(); applyTransform();
   clearTimeout(rerenderT); rerenderT = setTimeout(updateVisible, 120);
+  afterPinch();
+}
+function afterPinch() {
+  if (ST.focus) {
+    // الصباع اللي فاضل ميكتبش لوحده بعد التحريك — لازم ترفع وتلمس تاني
+    if (insideList().length) mode = 'none';
+    return;
+  }
   const rest = touchList();
   if (rest.length === 1) { mode = 'pan'; pan = { id: rest[0].id, x: rest[0].x, y: rest[0].y, t: now(), vx: 0, vy: 0 }; }
 }
@@ -1182,6 +1236,7 @@ $('#colorInput').addEventListener('input', e => {
 function closePopovers() { panel.classList.add('hidden'); fab.classList.remove('open'); $('#moreMenu').classList.add('hidden'); }
 document.addEventListener('pointerdown', e => {
   if (e.target.closest('.popover, #fab, #moreBtn, .modal-back')) return;
+  if (ST.focus && ED.open && vp.contains(e.target) && !inFocus(e.clientX, e.clientY)) return;   // راحة الإيد متقفلش اللوحة
   closePopovers();
 }, true);
 
