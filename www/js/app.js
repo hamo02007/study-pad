@@ -1,6 +1,8 @@
 /* ==========================================================
-   مذاكرتي — تطبيق مذاكرة بالقلم على PDF والصور والدفاتر
-   الإصدار 2: ملء الشاشة + قفل الحجم + إخفاء الواجهة + زر أدوات عائم + منطقة الكتابة
+   مذاكرتي — الإصدار 3
+   إصلاح منطقة الكتابة للقلم السعوي (اللمس العادي):
+   - اللمس جوه المستطيل بيكتب، وبره بيتجاهل تماماً
+   - تغيير حجم المستطيل من المقابض اللي على أطرافه بس
    ========================================================== */
 import * as pdfjsLib from '../lib/pdf.min.js';
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('../lib/pdf.worker.min.js', import.meta.url).href;
@@ -70,8 +72,8 @@ const DEF = {
   penOnly: false, penAutoDone: false, pressure: true, tool: 'pen',
   pen: { c: '#111111', s: 2.6 }, hl: { c: '#ffd400', s: 20 }, er: { s: 28 },
   fullscreen: false, zoomLock: false, uiHidden: false,
-  fab: null,                                   // مكان الزر العائم {fx, fy} كنسبة من الشاشة
-  focus: false, fr: { x: .06, y: .30, w: .88, h: .30 },   // منطقة الكتابة كنسبة من مساحة العرض
+  fab: null,
+  focus: false, fr: { x: .08, y: .30, w: .84, h: .30 },
 };
 let ST;
 try { ST = Object.assign(structuredClone(DEF), JSON.parse(localStorage.getItem('sp.settings') || '{}')); } catch (e) { ST = structuredClone(DEF); }
@@ -85,8 +87,8 @@ const PAPER = {
   dark:  { bg: '#1c1c1f', line: 'rgba(255,255,255,.13)', dot: 'rgba(255,255,255,.30)' },
 };
 const A4 = 1414;
+const PALM = 70;   // أي لمسة أعرض من كده (بكسل) غالباً كف الإيد
 
-/* ---------------- أيقونات ---------------- */
 const IC = {
   sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
   moon: '<svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>',
@@ -189,7 +191,6 @@ document.addEventListener('fullscreenchange', () => {
    ========================================================== */
 let DOCS = [];
 const KIND_LABEL = { notebook: 'دفتر', pdf: 'PDF', image: 'صور' };
-
 async function loadLibrary() {
   DOCS = (await DB.allDocs()) || [];
   DOCS.sort((a, b) => b.updated - a.updated);
@@ -243,7 +244,6 @@ async function docMenu(id) {
   }
 }
 
-/* ---------- دفتر جديد ---------- */
 $('#newNoteBtn').onclick = async () => {
   const pick = { bg: 'lined', paper: ST.theme === 'dark' ? 'dark' : 'white', orient: 'p' };
   const r = await modal({
@@ -290,7 +290,6 @@ $('#newNoteBtn').onclick = async () => {
   openEditor(id);
 };
 
-/* ---------- فتح ملف ---------- */
 $('#openFileBtn').onclick = () => { $('#fileInput').value = ''; $('#fileInput').click(); };
 $('#fileInput').addEventListener('change', async e => {
   const files = [...e.target.files]; if (!files.length) return;
@@ -309,7 +308,6 @@ $('#fileInput').addEventListener('change', async e => {
   await loadLibrary();
   if (lastId) openEditor(lastId);
 });
-
 async function importPdf(file) {
   loading('جارِ فتح ' + file.name + ' ...');
   const buf = await file.arrayBuffer();
@@ -428,8 +426,8 @@ async function renderBackground(canvas, page, meta, pdf, onTask) {
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
     const pg = await pdf.getPage(page.pi);
     const v1 = pg.getViewport({ scale: 1 });
-    const vp = pg.getViewport({ scale: W / v1.width });
-    const task = pg.render({ canvasContext: ctx, viewport: vp });
+    const vpt = pg.getViewport({ scale: W / v1.width });
+    const task = pg.render({ canvasContext: ctx, viewport: vpt });
     onTask && onTask(task);
     await task.promise;
   } else if (page.kind === 'image') {
@@ -505,7 +503,6 @@ async function closeEditor(silent) {
   loadLibrary();
 }
 
-/* ---------- الحفظ ---------- */
 let saveT;
 function markDirty() { ED.dirty = true; ED.changed = true; clearTimeout(saveT); saveT = setTimeout(saveNow, 700); }
 async function saveNow(force) {
@@ -517,7 +514,6 @@ async function saveNow(force) {
   catch (e) { console.error(e); toast('⚠️ مشكلة في الحفظ'); }
 }
 
-/* ---------- التخطيط ---------- */
 function measure() {
   const r = vp.getBoundingClientRect();
   ED.vw = r.width; ED.vh = r.height; ED.vx = r.left; ED.vy = r.top;
@@ -554,22 +550,16 @@ function layout() {
   world.style.height = (k * ED.totalU) + 'px';
   updateZoomInd();
 }
-function updateZoomInd() {
-  $('#zoomInd').innerHTML = (ST.zoomLock ? IC.lock : '') + Math.round(ED.z * 100) + '%';
-}
+function updateZoomInd() { $('#zoomInd').innerHTML = (ST.zoomLock ? IC.lock : '') + Math.round(ED.z * 100) + '%'; }
 function clampView() {
   const k = ED.k, CW = k * (1000 + 2 * PADU), CH = k * ED.totalU;
   ED.tx = CW <= ED.vw ? (ED.vw - CW) / 2 : clamp(ED.tx, ED.vw - CW, 0);
   ED.ty = CH <= ED.vh ? 0 : clamp(ED.ty, ED.vh - CH, 0);
 }
-function applyTransform() {
-  world.style.transform = `translate3d(${ED.tx}px,${ED.ty}px,0)`;
-  scheduleVisible();
-}
+function applyTransform() { world.style.transform = `translate3d(${ED.tx}px,${ED.ty}px,0)`; scheduleVisible(); }
 let visRAF = 0;
 function scheduleVisible() { if (!visRAF) visRAF = raf(() => { visRAF = 0; updateVisible(); }); }
 
-/* ---------- الرندر ---------- */
 function targetSize(i) {
   const cssW = ED.k * 1000, cssH = ED.k * ED.pages[i].h;
   const r = Math.min(ED.dpr, 4096 / cssW, 4096 / cssH, Math.sqrt(5e6 / (cssW * cssH)));
@@ -580,10 +570,7 @@ function visRange() {
   const buf = (bot - top) * 0.6;
   return [top - buf, bot + buf, (top + bot) / 2];
 }
-function isVisible(i) {
-  const [a, b] = visRange(); const y = ED.yU[i];
-  return y + ED.pages[i].h > a && y < b;
-}
+function isVisible(i) { const [a, b] = visRange(); const y = ED.yU[i]; return y + ED.pages[i].h > a && y < b; }
 function updateVisible() {
   if (!ED.open) return;
   const [a, b, mid] = visRange();
@@ -644,7 +631,6 @@ function redrawInk(i) {
 }
 function rerenderAll() { ED.els.forEach((e, i) => { if (e.bg) { e.pw = -1; requestRender(i); } }); }
 
-/* ---------- الإحداثيات ---------- */
 function pageAt(cx, cy) {
   const uy = (cy - ED.vy - ED.ty) / ED.k, ux = (cx - ED.vx - ED.tx) / ED.k - PADU;
   let lo = 0, hi = ED.pages.length - 1, f = -1;
@@ -654,23 +640,17 @@ function pageAt(cx, cy) {
   if (y > ED.pages[f].h || ux < 0 || ux > 1000) return null;
   return { i: f, x: ux, y };
 }
-function toPage(cx, cy, i) {
-  return { x: (cx - ED.vx - ED.tx) / ED.k - PADU, y: (cy - ED.vy - ED.ty) / ED.k - ED.yU[i] };
-}
+function toPage(cx, cy, i) { return { x: (cx - ED.vx - ED.tx) / ED.k - PADU, y: (cy - ED.vy - ED.ty) / ED.k - ED.yU[i] }; }
 
 /* ==========================================================
-   منطقة الكتابة (وضع التركيز)
+   منطقة الكتابة
    ========================================================== */
 const frEl = $('#focusRect');
-const FR_MIN_W = 120, FR_MIN_H = 70;
-function frPx() {   // مستطيل المنطقة بالبكسل داخل مساحة العرض
-  const f = ST.fr;
-  return { x: f.x * ED.vw, y: f.y * ED.vh, w: f.w * ED.vw, h: f.h * ED.vh };
-}
-function setFrPx(r) {
-  const w = clamp(r.w, FR_MIN_W, ED.vw), h = clamp(r.h, FR_MIN_H, ED.vh);
-  const x = clamp(r.x, 0, ED.vw - w), y = clamp(r.y, 0, ED.vh - h);
-  ST.fr = { x: x / ED.vw, y: y / ED.vh, w: w / ED.vw, h: h / ED.vh };
+const FR_MIN_W = 120, FR_MIN_H = 60;
+function frPx() { const f = ST.fr; return { x: f.x * ED.vw, y: f.y * ED.vh, w: f.w * ED.vw, h: f.h * ED.vh }; }
+function setFrEdges(L, T, R, B) {
+  L = clamp(L, 0, ED.vw); R = clamp(R, 0, ED.vw); T = clamp(T, 0, ED.vh); B = clamp(B, 0, ED.vh);
+  ST.fr = { x: L / ED.vw, y: T / ED.vh, w: (R - L) / ED.vw, h: (B - T) / ED.vh };
   layoutFocusRect();
 }
 function layoutFocusRect() {
@@ -690,71 +670,74 @@ function toggleFocus() {
   ST.focus = !ST.focus; saveSettings();
   if (ST.focus) {
     if (ST.tool === 'hand') setTool('pen');
-    toast('✍️ منطقة الكتابة: اكتب جوه المستطيل بس — كبّره أو صغّره بصباعين', 3200);
+    toast('✍️ اكتب جوه المستطيل — أي لمس بره بيتجاهل. غيّر حجمه من الأطراف', 3500);
   } else toast('اتقفل وضع منطقة الكتابة');
-  layoutFocusRect();
+  layoutFocusRect(); syncPanel();
 }
 $('#focusBtn').onclick = toggleFocus;
 
-/* تحريك المستطيل من المقبض */
+/* سحب المقابض: الأركان والأضلاع بتغيّر الحجم، والزر الدهبي بيحرّك */
 (() => {
-  const h = $('#frHandle'); let d = null;
-  h.addEventListener('pointerdown', e => {
+  let d = null;
+  frEl.addEventListener('pointerdown', e => {
+    const h = e.target.closest('.fh'); if (!h) return;
     e.stopPropagation(); e.preventDefault();
+    if (d) return;                                   // مقبض واحد في المرة
     try { h.setPointerCapture(e.pointerId); } catch (x) {}
-    d = { id: e.pointerId, x: e.clientX, y: e.clientY, r: frPx() };
+    const r = frPx();
+    d = { id: e.pointerId, h: h.dataset.h, el: h, sx: e.clientX, sy: e.clientY, L: r.x, T: r.y, R: r.x + r.w, B: r.y + r.h };
   });
-  h.addEventListener('pointermove', e => {
+  frEl.addEventListener('pointermove', e => {
     if (!d || d.id !== e.pointerId) return;
-    setFrPx({ ...d.r, x: d.r.x + e.clientX - d.x, y: d.r.y + e.clientY - d.y });
-  });
-  const up = e => { if (d && d.id === e.pointerId) { d = null; saveSettings(); } };
-  h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
-})();
-
-/* تغيير حجم المستطيل بصباعين: كل صباع بيسحب الطرف اللي ناحيته */
-let frResize = null;
-function startFrResize(a, b) {
-  frResize = { a: a.id, b: b.id, a0: { x: a.x, y: a.y }, b0: { x: b.x, y: b.y }, r0: frPx() };
-  mode = 'frresize';
-}
-function moveFrResize() {
-  const R = frResize, A = ptrs.get(R.a), B = ptrs.get(R.b); if (!A || !B) return;
-  const r0 = R.r0;
-  const axis = (a0, b0, a1, b1, start, size) => {
-    const sep = Math.abs(a0 - b0);
-    if (sep < 40) {                                    // الصباعين فوق بعض في الاتجاه ده → تحريك بس
-      const d = ((a1 - a0) + (b1 - b0)) / 2; return [start + d, size];
+    e.stopPropagation();
+    const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
+    let { L, T, R, B } = d;
+    if (d.h === 'move') {
+      const w = R - L, h = B - T;
+      L = clamp(L + dx, 0, ED.vw - w); T = clamp(T + dy, 0, ED.vh - h);
+      return setFrEdges(L, T, L + w, T + h);
     }
-    const lowIsA = a0 < b0;
-    const dLow = lowIsA ? a1 - a0 : b1 - b0, dHigh = lowIsA ? b1 - b0 : a1 - a0;
-    let s = start + dLow, e = start + size + dHigh;
-    if (e - s < 1) e = s + 1;
-    return [s, e - s];
-  };
-  const [x, w] = axis(R.a0.x, R.b0.x, A.x, B.x, r0.x + ED.vx, r0.w);
-  const [y, h] = axis(R.a0.y, R.b0.y, A.y, B.y, r0.y + ED.vy, r0.h);
-  setFrPx({ x: x - ED.vx, y: y - ED.vy, w, h });
-}
-function endFrResize() { frResize = null; mode = null; saveSettings(); }
+    if (d.h.includes('w')) L = Math.min(L + dx, R - FR_MIN_W);
+    if (d.h.includes('e')) R = Math.max(R + dx, L + FR_MIN_W);
+    if (d.h.includes('n')) T = Math.min(T + dy, B - FR_MIN_H);
+    if (d.h.includes('s')) B = Math.max(B + dy, T + FR_MIN_H);
+    setFrEdges(L, T, R, B);
+  });
+  const up = e => { if (d && d.id === e.pointerId) { e.stopPropagation(); d = null; saveSettings(); } };
+  frEl.addEventListener('pointerup', up);
+  frEl.addEventListener('pointercancel', up);
+})();
 
 /* ==========================================================
    الإدخال
    ========================================================== */
 const ptrs = new Map();
-let mode = null;           // draw | erase | pan | pinch | frresize | none | null
+let mode = null;           // draw | erase | pan | pinch | none | null
 let lastPenT = -1e9;
 let pan = null, pinch = null, momentum = 0;
-
 function stopMomentum() { if (momentum) { cancelAnimationFrame(momentum); momentum = 0; } }
 const touchList = () => [...ptrs.values()].filter(p => p.type === 'touch' && !p.ignored);
+const isPalm = e => (e.width || 0) > PALM || (e.height || 0) > PALM;
 
 vp.addEventListener('pointerdown', e => {
   if (!ED.open) return;
   closePopovers();
-  stopMomentum();
   const type = e.pointerType || 'mouse';
-  ptrs.set(e.pointerId, { id: e.pointerId, type, x: e.clientX, y: e.clientY });
+  const rec = { id: e.pointerId, type, x: e.clientX, y: e.clientY };
+  ptrs.set(e.pointerId, rec);
+
+  /* ===== وضع منطقة الكتابة: أي لمس (قلم سعوي/إصبع/قلم رقمي/ماوس) ===== */
+  if (ST.focus) {
+    // بره المستطيل، أو كف إيد، أو فيه لمسة تانية شغالة → تجاهل
+    if (!inFocus(e.clientX, e.clientY) || isPalm(e) || mode) { rec.ignored = true; return; }
+    if (type === 'mouse' && e.button !== 0) { rec.ignored = true; return; }
+    stopMomentum();
+    try { vp.setPointerCapture(e.pointerId); } catch (x) {}
+    if (ST.tool === 'hand') return startPan(e);
+    return startDrawOrErase(e, ST.tool, type === 'touch');
+  }
+
+  stopMomentum();
   try { vp.setPointerCapture(e.pointerId); } catch (x) {}
 
   if (type === 'pen') {
@@ -763,7 +746,7 @@ vp.addEventListener('pointerdown', e => {
       ST.penOnly = true; ST.penAutoDone = true; saveSettings(); syncPanel();
       toast('✍️ اكتشفت القلم: الإصبع بقى للتحريك والتكبير بس');
     }
-    if (mode === 'pan' || mode === 'pinch' || mode === 'frresize') endGesture();
+    if (mode === 'pan' || mode === 'pinch') endGesture();
     if (mode === 'draw' || mode === 'erase') return;
     const eraserBtn = e.button === 5 || (e.buttons & 32) || (e.buttons & 2);
     if (ST.tool === 'hand' && !eraserBtn) return startPan(e);
@@ -771,15 +754,10 @@ vp.addEventListener('pointerdown', e => {
   }
 
   if (type === 'touch') {
-    if (now() - lastPenT < 450 || mode === 'draw' || mode === 'erase' && ED.eraser && !ED.eraser.touch) {
-      ptrs.get(e.pointerId).ignored = true; return;          // كف الإيد أثناء الكتابة
+    if (now() - lastPenT < 450 || mode === 'draw' && ED.draw && !ED.draw.touch || mode === 'erase' && ED.eraser && !ED.eraser.touch) {
+      rec.ignored = true; return;
     }
     const t = touchList();
-    if (ST.focus) {
-      // وضع منطقة الكتابة: الإيد متتحسبش، إلا صباعين لتغيير حجم المستطيل
-      if (t.length === 2 && mode !== 'frresize') startFrResize(t[0], t[1]);
-      return;
-    }
     if (t.length >= 2) {
       if (mode === 'draw' && ED.draw && ED.draw.touch) cancelDraw();
       if (mode === 'erase' && ED.eraser && ED.eraser.touch) endErase();
@@ -790,7 +768,6 @@ vp.addEventListener('pointerdown', e => {
     return startPan(e);
   }
 
-  // ماوس
   if (mode) return;
   if (e.button === 1 || e.button === 2 || ST.tool === 'hand') return startPan(e);
   if (e.button === 0) startDrawOrErase(e, ST.tool);
@@ -806,7 +783,6 @@ vp.addEventListener('pointermove', e => {
   else if (mode === 'erase' && ED.eraser && ED.eraser.pid === e.pointerId) moveErase(e);
   else if (mode === 'pan' && pan && pan.id === e.pointerId) movePan(e);
   else if (mode === 'pinch') movePinch();
-  else if (mode === 'frresize') moveFrResize();
 });
 
 function onUp(e) {
@@ -815,18 +791,17 @@ function onUp(e) {
   if (e.pointerType === 'pen') lastPenT = now();
   if (!p || p.ignored) { if (!ptrs.size && mode === 'none') mode = null; return; }
   if (mode === 'draw' && ED.draw && ED.draw.pid === e.pointerId) {
-    if (e.type === 'pointercancel' && ED.draw.touch) cancelDraw(); else endDraw();
+    if (e.type === 'pointercancel' && ED.draw.touch && !ST.focus) cancelDraw(); else endDraw();
   } else if (mode === 'erase' && ED.eraser && ED.eraser.pid === e.pointerId) endErase();
   else if (mode === 'pan' && pan && pan.id === e.pointerId) endPan();
   else if (mode === 'pinch' && pinch && (pinch.a === e.pointerId || pinch.b === e.pointerId)) endPinch();
-  else if (mode === 'frresize' && frResize && (frResize.a === e.pointerId || frResize.b === e.pointerId)) endFrResize();
   if (mode === 'none' && ![...ptrs.values()].some(q => !q.ignored)) mode = null;
 }
 vp.addEventListener('pointerup', onUp);
 vp.addEventListener('pointercancel', onUp);
 vp.addEventListener('contextmenu', e => e.preventDefault());
 
-/* ---------- الكتابة (مع قص على منطقة الكتابة) ---------- */
+/* ---------- الكتابة ---------- */
 function startDrawOrErase(e, tool, touch = false) {
   if (tool === 'er') {
     mode = 'erase';
@@ -847,11 +822,12 @@ function beginLive(cx, cy) {
   return true;
 }
 function feedPoint(cx, cy, pr) {
-  if (!inFocus(cx, cy)) { if (ED.live) commitLive(); return; }     // خرج بره المنطقة → اقفل الخط
+  if (!inFocus(cx, cy)) { if (ED.live) commitLive(); return; }
   if (!ED.live && !beginLive(cx, cy)) return;
   const L = ED.live, u = toPage(cx, cy, L.i), p = L.st.p, n = p.length;
+  if (u.y < -2 || u.y > ED.pages[L.i].h + 2) { commitLive(); return feedPoint(cx, cy, pr); }   // عدّى لصفحة تانية
   if (n) { const dx = u.x - p[n - 3], dy = u.y - p[n - 2]; if (dx * dx + dy * dy < Math.pow(0.35 / ED.z, 2)) return; }
-  p.push(u.x, u.y, pr > 0 ? pr : 0.5);
+  p.push(u.x, u.y, pr > 0 && ED.draw.v ? pr : 0.5);
 }
 function addDrawPoints(e) {
   const list = (e.getCoalescedEvents && e.getCoalescedEvents()) || [];
@@ -872,11 +848,7 @@ function drawLive() {
   }
 }
 function cancelDraw() { ED.live = null; ED.draw = null; mode = null; scheduleLive(); }
-function endDraw() {
-  commitLive();
-  ED.draw = null; mode = null;
-  scheduleLive();
-}
+function endDraw() { commitLive(); ED.draw = null; mode = null; scheduleLive(); }
 function commitLive() {
   const L = ED.live; ED.live = null;
   if (!L || !L.st.p.length) return;
@@ -890,9 +862,7 @@ function commitLive() {
   const page = ED.pages[L.i];
   page.strokes.push(st);
   const e = ED.els[L.i];
-  if (e && e.ink) {
-    if (st.t === 'hl') redrawInk(L.i); else drawStroke(e.ink.getContext('2d'), st, e.ink.width / 1000);
-  }
+  if (e && e.ink) { if (st.t === 'hl') redrawInk(L.i); else drawStroke(e.ink.getContext('2d'), st, e.ink.width / 1000); }
   octx.clearRect(0, 0, ED.vw, ED.vh);
   pushOp({ t: 'add', pid: page.id, st });
 }
@@ -972,7 +942,6 @@ function startPinch(a, b) {
 function movePinch() {
   const a = ptrs.get(pinch.a), b = ptrs.get(pinch.b); if (!a || !b) return;
   const d = Math.hypot(a.x - b.x, a.y - b.y), cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
-  // لو الحجم مقفول: الصباعين بيحركوا الصفحة بس من غير تكبير
   const f = ST.zoomLock ? 1 : clamp(pinch.z0 * d / pinch.d0, ZMIN, ZMAX) / pinch.z0;
   const px = pinch.cx0 - ED.vx - pinch.tx0, py = pinch.cy0 - ED.vy - pinch.ty0;
   pinch.ntx = (cx - ED.vx) - f * px; pinch.nty = (cy - ED.vy) - f * py; pinch.f = f;
@@ -995,7 +964,6 @@ function endPinch() {
 }
 function endGesture() {
   if (mode === 'pinch' && pinch) { pinch.t = 0; endPinch(); }
-  if (mode === 'frresize') endFrResize();
   pan = null; mode = null;
 }
 function zoomAt(nz, cx, cy) {
@@ -1013,7 +981,6 @@ vp.addEventListener('wheel', e => {
 }, { passive: false });
 $('#zoomInd').onclick = () => zoomAt(1, ED.vx + ED.vw / 2, ED.vy + ED.vh / 2);
 
-/* ---------- قفل حجم الصفحة ---------- */
 function applyLock() {
   const b = $('#lockBtn');
   b.innerHTML = ST.zoomLock ? IC.lock : IC.unlock;
@@ -1026,18 +993,13 @@ $('#lockBtn').onclick = () => {
   toast(ST.zoomLock ? '🔒 حجم الصفحة اتقفل — الصباعين بيحركوا بس' : '🔓 حجم الصفحة اتفتح');
 };
 
-/* ---------- الصفحات ---------- */
-function gotoPage(i) {
-  i = clamp(i, 0, ED.pages.length - 1);
-  ED.ty = -ED.k * (ED.yU[i] - PADU); clampView(); applyTransform();
-}
+function gotoPage(i) { i = clamp(i, 0, ED.pages.length - 1); ED.ty = -ED.k * (ED.yU[i] - PADU); clampView(); applyTransform(); }
 async function askGoto() {
   const r = await modal({ title: 'روح لصفحة', input: { value: String(ED.cur + 1), type: 'number' }, buttons: [{ label: 'روح', value: 'ok', primary: true }, { label: 'إلغاء', value: null }] });
   if (r.btn === 'ok' && +r.value) gotoPage(+r.value - 1);
 }
 $('#pageInd').onclick = askGoto;
 
-/* ---------- تغيير مقاس مساحة العرض (دوران / إخفاء الواجهة / ملء الشاشة) ---------- */
 let lastVW = 0, lastVH = 0;
 function onViewportResize() {
   if (!ED.open) { placeFab(); return; }
@@ -1100,20 +1062,18 @@ window.addEventListener('keydown', e => {
 });
 
 /* ==========================================================
-   زر الأدوات العائم + لوحة الأدوات
+   زر الأدوات العائم + اللوحة
    ========================================================== */
 const fab = $('#fab'), panel = $('#toolPanel');
 const FAB = 58;
 function fabPos() {
   const W = innerWidth, H = innerHeight;
   let x, y;
-  if (ST.fab) { x = ST.fab.fx * W; y = ST.fab.fy * H; }
-  else { x = W - FAB - 18; y = H - FAB - 24; }
+  if (ST.fab) { x = ST.fab.fx * W; y = ST.fab.fy * H; } else { x = W - FAB - 18; y = H - FAB - 24; }
   return { x: clamp(x, 6, W - FAB - 6), y: clamp(y, 6, H - FAB - 6) };
 }
 function placeFab() {
   const p = fabPos();
-  fab.style.transform = '';
   fab.style.left = p.x + 'px'; fab.style.top = p.y + 'px';
   if (!panel.classList.contains('hidden')) placePanel();
 }
@@ -1136,17 +1096,15 @@ function updateFabIcon() {
     const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
     if (!d.moved && Math.hypot(dx, dy) < 8) return;
     if (!d.moved) { d.moved = true; fab.classList.add('dragging'); }
-    const x = clamp(d.x0 + dx, 6, innerWidth - FAB - 6), y = clamp(d.y0 + dy, 6, innerHeight - FAB - 6);
-    fab.style.left = x + 'px'; fab.style.top = y + 'px';
+    fab.style.left = clamp(d.x0 + dx, 6, innerWidth - FAB - 6) + 'px';
+    fab.style.top = clamp(d.y0 + dy, 6, innerHeight - FAB - 6) + 'px';
     if (!panel.classList.contains('hidden')) placePanel();
   });
   const up = e => {
     if (!d || d.id !== e.pointerId) return;
     fab.classList.remove('dragging');
-    if (d.moved) {
-      const r = fab.getBoundingClientRect();
-      ST.fab = { fx: r.left / innerWidth, fy: r.top / innerHeight }; saveSettings();
-    } else if (e.type === 'pointerup') togglePanel();
+    if (d.moved) { const r = fab.getBoundingClientRect(); ST.fab = { fx: r.left / innerWidth, fy: r.top / innerHeight }; saveSettings(); }
+    else if (e.type === 'pointerup') togglePanel();
     d = null;
   };
   fab.addEventListener('pointerup', up); fab.addEventListener('pointercancel', up);
@@ -1165,8 +1123,7 @@ function placePanel() {
   let y = f.top - ph - gap;
   if (y < 6) y = f.bottom + gap;
   if (y + ph > H - 6) y = Math.max(6, H - ph - 6);
-  let x = f.left + f.width / 2 - pw / 2;
-  x = clamp(x, 6, W - pw - 6);
+  const x = clamp(f.left + f.width / 2 - pw / 2, 6, W - pw - 6);
   panel.style.left = x + 'px'; panel.style.top = y + 'px';
 }
 function setTool(t) {
@@ -1190,10 +1147,11 @@ function syncPanel() {
     [r.min, r.max, r.step] = ranges[t]; r.value = ST[t].s;
     updateSizeDot();
   }
-  $('#pressureRow').style.display = t === 'pen' ? '' : 'none';
+  $('#pressureRow').style.display = t === 'pen' && !ST.focus ? '' : 'none';
   $('#pressureChk').checked = ST.pressure;
   $('#fingerChk').checked = !ST.penOnly;
-  $('#fingerRow').classList.toggle('disabled', ST.focus);
+  $('#fingerRow').style.display = ST.focus ? 'none' : '';
+  $('#focusHint').style.display = ST.focus ? '' : 'none';
 }
 function updateSizeDot() {
   const t = ST.tool; if (t === 'hand') return;
@@ -1208,7 +1166,7 @@ $('#sizeRange').oninput = e => { if (ST.tool === 'hand') return; ST[ST.tool].s =
 $('#pressureChk').onchange = e => { ST.pressure = e.target.checked; saveSettings(); };
 $('#fingerChk').onchange = e => {
   ST.penOnly = !e.target.checked; ST.penAutoDone = true; saveSettings();
-  toast(ST.penOnly ? '✋ الإصبع للتحريك بس — الكتابة بالقلم' : '☝️ الإصبع بيكتب — حرّك بصباعين');
+  toast(ST.penOnly ? '✋ الإصبع للتحريك بس' : '☝️ الإصبع بيكتب — حرّك بصباعين');
 };
 $('#popColors').onclick = e => {
   const b = e.target.closest('.sw'); if (!b) return;
@@ -1221,25 +1179,15 @@ $('#colorInput').addEventListener('input', e => {
   if (ST.tool !== 'pen' && ST.tool !== 'hl') return;
   ST[ST.tool].c = e.target.value; saveSettings(); syncPanel(); updateFabIcon();
 });
-
-function closePopovers() {
-  panel.classList.add('hidden'); fab.classList.remove('open');
-  $('#moreMenu').classList.add('hidden');
-}
+function closePopovers() { panel.classList.add('hidden'); fab.classList.remove('open'); $('#moreMenu').classList.add('hidden'); }
 document.addEventListener('pointerdown', e => {
   if (e.target.closest('.popover, #fab, #moreBtn, .modal-back')) return;
   closePopovers();
 }, true);
 
 /* ---------- إخفاء الواجهة ---------- */
-function applyEditorUi() {
-  edEl.classList.toggle('ui-hidden', ST.uiHidden);
-  applyLock(); layoutFocusRect(); updateFabIcon();
-}
-$('#hideUiBtn').onclick = () => {
-  ST.uiHidden = true; saveSettings(); closePopovers(); applyEditorUi();
-  toast('الواجهة اتخفت — دوس على زر العين اللي فوق عشان ترجعها');
-};
+function applyEditorUi() { edEl.classList.toggle('ui-hidden', ST.uiHidden); applyLock(); layoutFocusRect(); updateFabIcon(); }
+$('#hideUiBtn').onclick = () => { ST.uiHidden = true; saveSettings(); closePopovers(); applyEditorUi(); toast('الواجهة اتخفت — دوس على زر العين اللي فوق عشان ترجعها'); };
 $('#showUiBtn').onclick = () => { ST.uiHidden = false; saveSettings(); applyEditorUi(); };
 
 /* ---------- قائمة المزيد ---------- */
@@ -1316,7 +1264,6 @@ $('#imgInput').addEventListener('change', async e => {
   } catch (err) { console.error(err); toast('مقدرتش أضيف الصورة'); }
   loading(false);
 });
-
 $('#edTitle').onclick = async () => {
   const r = await modal({ title: 'اسم الملف', input: { value: ED.doc.title }, buttons: [{ label: 'حفظ', value: 'ok', primary: true }, { label: 'إلغاء', value: null }] });
   if (r.btn === 'ok' && r.value) { ED.doc.title = r.value; $('#edTitle').textContent = r.value; markDirty(); }
@@ -1418,7 +1365,7 @@ async function deliverFile(bytes, name) {
 }
 
 /* ==========================================================
-   زرار الرجوع + الحفظ عند الخروج
+   زرار الرجوع + الحفظ
    ========================================================== */
 function handleBack() {
   if (modalStack.length) { modalStack[modalStack.length - 1].close(); return; }
@@ -1438,7 +1385,6 @@ if (AppP) {
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(true); });
 window.addEventListener('pagehide', () => saveNow(true));
 
-/* ---------- البدء ---------- */
 applyTheme();
 if (isNative) applyFullscreen(); else $$('.fs-btn').forEach(b => { b.innerHTML = IC.fsOn; });
 if (!isNative && ST.fullscreen) { ST.fullscreen = false; saveSettings(); }
